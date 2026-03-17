@@ -1,0 +1,250 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ===== 自定义 CSS 变量 - 主题系统 ===== */
+:root {
+  /* 默认主题 - 樱花粉 */
+  --theme-primary: #ffb7c5;
+  --theme-primary-light: #ffd6e0;
+  --theme-primary-dark: #ff8fa3;
+  --theme-bg: #fff9fb;
+  --theme-surface: #ffffff;
+  --theme-text: #4a4a4a;
+  --theme-text-light: #7a7a7a;
+  --theme-border: #ffe0e8;
+  --theme-shadow: rgba(255, 183, 197, 0.3);
+  
+  /* 手绘风格边框 */
+  --hand-drawn-border: 2px solid var(--theme-text);
+  --hand-drawn-radius: 16px;
+  
+  /* 过渡动画 */
+  --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* ===== 深色模式 ===== */
+.dark {
+  --theme-primary: #ff8fa3;
+  --theme-primary-light: #ffb7c5;
+  --theme-primary-dark: #ff6b85;
+  --theme-bg: #1a1a2e;
+  --theme-surface: #252542;
+  --theme-text: #e8e8e8;
+  --theme-text-light: #b0b0b0;
+  --theme-border: #3a3a5a;
+  --theme-shadow: rgba(0, 0, 0, 0.4);
+}
+
+/* ===== 薄荷绿主题 ===== */
+.theme-mint {
+  --theme-primary: #b8e6d5;
+  --theme-primary-light: #d4f0e5;
+  --theme-primary-dark: #8fd4bc;
+  --theme-bg: #f7fdf9;
+  --theme-surface: #ffffff;
+  --theme-text: #3d5a4a;
+  --theme-text-light: #6b8a7a;
+  --theme-border: #c4ebd9;
+  --theme-shadow: rgba(184, 230, 213, 0.3);
+}
+
+.dark.theme-mint {
+  --theme-primary: #8fd4bc;
+  --theme-primary-light: #b8e6d5;
+  --theme-primary-dark: #6bc4a8;
+  --theme-bg: #1a2e25;
+  --theme-surface: #254235;
+  --theme-text: #d4f0e5;
+  --theme-text-light: #a8c8b8;
+  --theme-border: #3a5a4a;
+  --theme-shadow: rgba(0, 0, 0, 0.4);
+}
+
+/* ===== 天空蓝主题 ===== */
+.theme-sky {
+  --theme-primary: #b8d4f0;
+  --theme-primary-light: #d4e5f7;
+  --theme-primary-dark: #8fc4e8;
+  --theme-bg: #f7f9fd;
+  --theme-surface: #ffffff;
+  --theme-text: #3d4a5a;
+  --theme-text-light: #6b7a8a;
+  --theme-border: #c4d9eb;
+  --theme-shadow: rgba(184, 212, 240, 0.3);
+}
+
+.dark.theme-sky {
+  --theme-primary: #8fc4e8;
+  --theme-primary-light: #b8d4f0;
+  --theme-primary-dark: #6bb4d8;
+  --theme-bg: #1a252e;
+  --theme-surface: #253542;
+  --theme-text: #d4e5f7;
+  --theme-text-light: #a8b8c8;
+  --theme-border: #3a4a5a;
+  --theme-shadow: rgba(0, 0, 0, 0.4);
+}
+
+/* ===== 暮光紫主题 ===== */
+.theme-lavender {
+  --theme-primary: #d4b8f0;
+  --theme-primary-light: #e5d4f7;
+  --theme-primary-dark: #c48fe8;
+  --theme-bg: #faf7fd;
+  --theme-surface: #ffffff;
+  --theme-text: #4a3d5a;
+  --theme-text-light: #7a6b8a;
+  --theme-border: #e5c4eb;
+  --theme-shadow: rgba(212, 184, 240, 0.3);
+}
+
+.dark.theme-lavender {
+  --theme-primary: #c48fe8;
+  --theme-primary-light: #d4b8f0;
+  --theme-primary-dark: #b478d8;
+  --theme-bg: #2e1a3d;
+  --theme-surface: #422552;
+  --theme-text: #e5d4f7;
+  --theme-text-light: #b8a8c8;
+  --theme-border: #5a3a6a;
+  --theme-shadow: rgba(0, 0, 0, 0.4);
+}
+
+/* ===== 自定义主题 ===== */
+.theme-custom {
+  /* Colors set dynamically by JS */
+}
+
+.dark.theme-custom {
+  --theme-primary: #ff8fa3;
+  --theme-primary-light: #ffb7c5;
+  --theme-primary-dark: #ff6b85;
+  --theme-bg: #1a1a2e;
+  --theme-surface: #252542;
+  --theme-text: #e8e8e8;
+  --theme-text-light: #b0b0b0;
+  --theme-border: #3a3a5a;
+  --theme-shadow: rgba(0, 0, 0, 0.4);
+}
+
+/* ===== 基础样式 ===== */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  background: var(--theme-bg);
+  color: var(--theme-text);
+  transition: var(--transition-smooth);
+}
+
+/* ===== 手绘风格组件类 ===== */
+.hand-drawn-card {
+  background: var(--theme-surface);
+  border: 2px solid var(--theme-text);
+  border-radius: var(--hand-drawn-radius);
+  box-shadow: 3px 3px 0 var(--theme-shadow);
+  transition: var(--transition-smooth);
+}
+
+.hand-drawn-btn {
+  background: var(--theme-surface);
+  border: 2px solid var(--theme-text);
+  border-radius: 12px;
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: var(--theme-text);
+  font-family: inherit;
+}
+
+.hand-drawn-btn:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 3px 3px 0 var(--theme-shadow);
+}
+
+.hand-drawn-btn:active {
+  transform: translate(0, 0);
+  box-shadow: 0 0 0 var(--theme-shadow);
+}
+
+.hand-drawn-btn.primary {
+  background: var(--theme-primary);
+  color: var(--theme-text);
+}
+
+.hand-drawn-btn.primary:hover {
+  background: var(--theme-primary-dark);
+}
+
+.hand-drawn-btn.icon-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.hand-drawn-input {
+  background: var(--theme-surface);
+  border: 2px solid var(--theme-border);
+  border-radius: 12px;
+  padding: 0.5rem 1rem;
+  font-family: inherit;
+  transition: var(--transition-smooth);
+}
+
+.hand-drawn-input:focus {
+  outline: none;
+  border-color: var(--theme-primary);
+  box-shadow: 0 0 0 3px var(--theme-primary-light);
+}
+
+.hand-drawn-select {
+  background: var(--theme-surface);
+  border: 2px solid var(--theme-border);
+  border-radius: 12px;
+  padding: 0.5rem 1rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.handwritten-title {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-weight: 700;
+}
+
+/* ===== 动画 ===== */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+.slide-down {
+  animation: slideDown 0.3s ease-out;
+}
