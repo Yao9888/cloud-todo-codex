@@ -6,6 +6,10 @@ const props = defineProps({
   task: {
     type: Object,
     default: null
+  },
+  preset: {
+    type: Object,
+    default: null
   }
 })
 
@@ -19,8 +23,18 @@ const formData = ref({
   description: '',
   dueDate: '',
   priority: 'normal',
-  tags: ''
+  tags: '',
+  subtaskMode: 'all', // all | sequential
+  subtasks: []
 })
+
+function createSubtask(title = '') {
+  return {
+    id: Date.now().toString() + Math.random().toString(36).slice(2, 8),
+    title,
+    completed: false
+  }
+}
 
 // 初始化表单
 watch(() => props.task, (newTask) => {
@@ -30,10 +44,36 @@ watch(() => props.task, (newTask) => {
       description: newTask.description || '',
       dueDate: newTask.dueDate || '',
       priority: newTask.priority || 'normal',
-      tags: newTask.tags?.join(', ') || ''
+      tags: newTask.tags?.join(', ') || '',
+      subtaskMode: newTask.subtaskMode || 'all',
+      subtasks: Array.isArray(newTask.subtasks) ? newTask.subtasks.map(st => ({ ...st })) : []
+    }
+  } else {
+    formData.value = {
+      title: '',
+      description: '',
+      dueDate: '',
+      priority: 'normal',
+      tags: '',
+      subtaskMode: 'all',
+      subtasks: []
     }
   }
 }, { immediate: true })
+
+watch(() => props.preset, (preset) => {
+  if (props.task) return
+  if (!preset) return
+  if (preset.dueDate) formData.value.dueDate = preset.dueDate
+}, { immediate: true })
+
+function addSubtaskRow() {
+  formData.value.subtasks.push(createSubtask(''))
+}
+
+function removeSubtaskRow(id) {
+  formData.value.subtasks = formData.value.subtasks.filter(st => st.id !== id)
+}
 
 // 保存任务
 function saveTask() {
@@ -54,7 +94,11 @@ function saveTask() {
       description: formData.value.description.trim(),
       dueDate: formData.value.dueDate || null,
       priority: formData.value.priority,
-      tags
+      tags,
+      subtaskMode: formData.value.subtaskMode,
+      subtasks: formData.value.subtasks
+        .map(st => ({ ...st, title: (st.title || '').trim() }))
+        .filter(st => st.title)
     })
   } else {
     // 添加新任务
@@ -66,7 +110,11 @@ function saveTask() {
     taskStore.updateTask(task.id, {
       description: formData.value.description.trim(),
       priority: formData.value.priority,
-      tags
+      tags,
+      subtaskMode: formData.value.subtaskMode,
+      subtasks: formData.value.subtasks
+        .map(st => ({ ...st, title: (st.title || '').trim() }))
+        .filter(st => st.title)
     })
   }
 
@@ -164,6 +212,44 @@ const priorityOptions = [
             class="hand-drawn-input"
             placeholder="用逗号分隔多个标签，如：工作，重要，项目 A"
           />
+        </div>
+
+        <!-- 任务拆解 -->
+        <div class="form-group">
+          <div class="subtask-header">
+            <label>🧩 任务拆解</label>
+            <select v-model="formData.subtaskMode" class="hand-drawn-select subtask-mode">
+              <option value="all">全部显示</option>
+              <option value="sequential">逐步模式（只显示下一步）</option>
+            </select>
+          </div>
+
+          <div class="subtask-list">
+            <div
+              v-for="st in formData.subtasks"
+              :key="st.id"
+              class="subtask-row"
+            >
+              <input v-model="st.completed" type="checkbox" class="subtask-check" :title="st.completed ? '已完成' : '未完成'" />
+              <input
+                v-model="st.title"
+                type="text"
+                class="hand-drawn-input subtask-input"
+                placeholder="拆解步骤…"
+              />
+              <button class="hand-drawn-btn icon-btn subtask-del" type="button" title="删除步骤" @click="removeSubtaskRow(st.id)">
+                ✕
+              </button>
+            </div>
+
+            <button class="hand-drawn-btn subtask-add" type="button" @click="addSubtaskRow">
+              ＋ 添加步骤
+            </button>
+          </div>
+
+          <div class="subtask-hint">
+            💡 建议：拆解步骤保持“可执行”的动词开头。逐步模式适合让任务更聚焦（卡片上只提示下一步）。
+          </div>
         </div>
 
         <!-- 提示信息 -->
@@ -278,6 +364,60 @@ const priorityOptions = [
   background: var(--theme-bg);
   border-radius: 8px;
   border-left: 3px solid var(--theme-primary);
+}
+
+.subtask-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.subtask-mode {
+  width: auto;
+  min-width: 180px;
+}
+
+.subtask-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.subtask-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.subtask-check {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+}
+
+.subtask-input {
+  flex: 1;
+}
+
+.subtask-del {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 1.25rem;
+}
+
+.subtask-add {
+  align-self: flex-start;
+}
+
+.subtask-hint {
+  font-size: 0.85rem;
+  color: var(--theme-text-light);
+  padding: 0.75rem;
+  background: var(--theme-surface);
+  border-radius: 10px;
+  border: 2px dashed var(--theme-border);
 }
 
 .modal-footer {

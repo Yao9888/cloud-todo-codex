@@ -10,6 +10,7 @@ import PomodoroTimer from './PomodoroTimer.vue'
 import ArchivePanel from './ArchivePanel.vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import ArchiveSearchPanel from './ArchiveSearchPanel.vue'
+import SettingsPanel from './SettingsPanel.vue'
 
 const taskStore = useTaskStore()
 const pomodoroStore = usePomodoroStore()
@@ -24,6 +25,7 @@ const showTaskForm = ref(false)
 const showStats = ref(false)
 const showPomodoro = ref(false)
 const showArchive = ref(false)
+const showSettings = ref(false)
 const newTaskTitle = ref('')
 const showDataMenu = ref(false) // 数据菜单显示状态
 // 使用本地时间获取今天的日期
@@ -61,6 +63,11 @@ const searchQuery = computed({
 })
 const searchScope = ref('today') // today | archived | trash
 const archiveSearchQuery = ref('')
+const globalSearch = computed({
+  get: () => taskStore.searchGlobal,
+  set: (val) => taskStore.searchGlobal = val
+})
+const taskFormPreset = ref(null) // { dueDate?: 'YYYY-MM-DD' }
 const viewMode = computed({
   get: () => taskStore.viewMode,
   set: (val) => taskStore.viewMode = val
@@ -78,6 +85,13 @@ function addTask() {
 
 function handleEdit(task) {
   editingTask.value = task
+  taskFormPreset.value = null
+  showTaskForm.value = true
+}
+
+function handleAddForDate(dateStr) {
+  editingTask.value = null
+  taskFormPreset.value = { dueDate: dateStr }
   showTaskForm.value = true
 }
 
@@ -114,6 +128,7 @@ function onSearchScopeChange() {
   // Keep main list unfiltered when searching in archive/trash.
   if (searchScope.value !== 'today') {
     taskStore.searchQuery = ''
+    taskStore.searchGlobal = false
   }
 }
 
@@ -246,6 +261,16 @@ if (typeof document !== 'undefined') {
           >
             🗄️
           </button>
+
+          <!-- 设置 -->
+          <button
+            class="hand-drawn-btn icon-btn"
+            :class="{ active: showSettings }"
+            title="设置"
+            @click="showSettings = !showSettings"
+          >
+            ⚙️
+          </button>
         </div>
       </div>
     </div>
@@ -275,6 +300,13 @@ if (typeof document !== 'undefined') {
           <option value="archived">已归档</option>
           <option value="trash">回收站</option>
         </select>
+      </div>
+
+      <div v-if="searchScope === 'today'" class="search-options">
+        <label class="search-toggle">
+          <input type="checkbox" v-model="globalSearch" />
+          <span>全局搜索（包含未来日期任务）</span>
+        </label>
       </div>
 
       <ArchiveSearchPanel
@@ -360,14 +392,15 @@ if (typeof document !== 'undefined') {
       </div>
 
       <!-- 日历视图 -->
-      <CalendarView v-else @edit="handleEdit" />
+      <CalendarView v-else @edit="handleEdit" @add="handleAddForDate" />
     </div>
 
     <!-- 任务表单弹窗 -->
     <TaskForm 
       v-if="showTaskForm" 
       :task="editingTask"
-      @close="showTaskForm = false; editingTask = null"
+      :preset="taskFormPreset"
+      @close="showTaskForm = false; editingTask = null; taskFormPreset = null"
     />
 
     <!-- 番茄钟弹窗 -->
@@ -386,6 +419,12 @@ if (typeof document !== 'undefined') {
     <ArchivePanel
       v-if="showArchive"
       @close="showArchive = false"
+    />
+
+    <!-- 设置面板 -->
+    <SettingsPanel
+      v-if="showSettings"
+      @close="showSettings = false"
     />
   </div>
 </template>
@@ -495,6 +534,29 @@ if (typeof document !== 'undefined') {
 .search-scope {
   width: auto;
   min-width: 120px;
+}
+
+.search-options {
+  margin-top: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.search-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--theme-text-light);
+  font-weight: 600;
+  font-size: 0.875rem;
+  user-select: none;
+}
+
+.search-toggle input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
 }
 
 .filter-section {

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useTaskStore } from '../stores/task'
 import ConfirmDialog from './ConfirmDialog.vue'
+import ArchiveSnapshotModal from './ArchiveSnapshotModal.vue'
 import { archiveHardDelete, archiveRestore, listArchivedTasks } from '../utils/archiveDb'
 
 const props = defineProps({
@@ -50,10 +51,12 @@ function recordMatches(record, q) {
   if (!query) return false
 
   const snap = record?.snapshot || {}
+  const subtaskText = Array.isArray(snap.subtasks) ? snap.subtasks.map(st => st?.title || '').join(' ') : ''
   const hay = [
     snap.title,
     snap.description,
-    Array.isArray(snap.tags) ? snap.tags.join(' ') : ''
+    Array.isArray(snap.tags) ? snap.tags.join(' ') : '',
+    subtaskText
   ]
     .map(normalizeText)
     .join(' ')
@@ -205,64 +208,14 @@ watch(() => [props.mode, props.query], async () => {
   </div>
 
   <Teleport to="body">
-    <div v-if="showDetail" class="detail-overlay" @click.self="closeDetail">
-      <div class="detail-modal hand-drawn-card">
-        <div class="modal-header">
-          <h3 class="handwritten-title">🧾 快照详情</h3>
-          <button class="hand-drawn-btn icon-btn" @click="closeDetail">✕</button>
-        </div>
-
-        <div v-if="selectedRecord" class="detail-body">
-          <div class="detail-row">
-            <div class="detail-label">标题</div>
-            <div class="detail-value">{{ selectedRecord.snapshot?.title || '(无标题)' }}</div>
-          </div>
-
-          <div v-if="selectedRecord.snapshot?.description" class="detail-row">
-            <div class="detail-label">备注</div>
-            <div class="detail-value">{{ selectedRecord.snapshot.description }}</div>
-          </div>
-
-          <div class="detail-row">
-            <div class="detail-label">状态</div>
-            <div class="detail-value">
-              <span :class="['badge', selectedRecord.status === 'deleted' ? 'deleted' : 'completed']">
-                {{ selectedRecord.status === 'deleted' ? '已删除' : '已完成' }}
-              </span>
-            </div>
-          </div>
-
-          <div class="detail-row">
-            <div class="detail-label">{{ selectedRecord.status === 'deleted' ? '删除时间' : '完成时间' }}</div>
-            <div class="detail-value">
-              {{ formatDateTime(selectedRecord.status === 'deleted' ? (selectedRecord.snapshot?.deletedAt || selectedRecord.archivedAt) : (selectedRecord.snapshot?.completedAt || selectedRecord.archivedAt)) }}
-            </div>
-          </div>
-
-          <div v-if="selectedRecord.snapshot?.tags?.length" class="detail-row">
-            <div class="detail-label">标签</div>
-            <div class="detail-value tags">
-              <span v-for="t in selectedRecord.snapshot.tags" :key="t" class="tag">{{ t }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="detail-footer">
-          <button class="hand-drawn-btn" @click="closeDetail">关闭</button>
-          <button class="hand-drawn-btn primary" @click="handleRestore(selectedRecord)">
-            {{ selectedRecord?.status === 'deleted' ? '恢复' : '重新开启' }}
-          </button>
-          <button
-            v-if="selectedRecord && selectedRecord.status === 'deleted'"
-            class="hand-drawn-btn danger"
-            @click="askHardDelete(selectedRecord)"
-            title="彻底删除（不可恢复）"
-          >
-            彻底删除
-          </button>
-        </div>
-      </div>
-    </div>
+    <ArchiveSnapshotModal
+      v-if="showDetail && selectedRecord"
+      :record="selectedRecord"
+      :show-hard-delete="selectedRecord.status === 'deleted'"
+      @close="closeDetail"
+      @restore="handleRestore(selectedRecord)"
+      @hard-delete="askHardDelete(selectedRecord)"
+    />
   </Teleport>
 
   <ConfirmDialog
@@ -368,116 +321,4 @@ watch(() => [props.mode, props.query], async () => {
   padding-top: 0.75rem;
 }
 
-/* Detail modal (shared look with ArchivePanel) */
-.detail-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2000;
-  padding: 1rem;
-  backdrop-filter: blur(4px);
-}
-
-.detail-modal {
-  width: 100%;
-  max-width: 720px;
-  max-height: 90vh;
-  overflow: auto;
-}
-
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding-bottom: 1rem;
-  border-bottom: 2px solid var(--theme-border);
-  margin-bottom: 0.75rem;
-  position: sticky;
-  top: 0;
-  background: var(--theme-surface);
-  z-index: 10;
-}
-
-.detail-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.detail-row {
-  display: flex;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  background: var(--theme-bg);
-  border: 1px solid var(--theme-border);
-  border-radius: 12px;
-}
-
-.detail-label {
-  width: 90px;
-  color: var(--theme-text-light);
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.detail-value {
-  flex: 1;
-  word-break: break-word;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.125rem 0.5rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  border: 1px solid var(--theme-border);
-  background: var(--theme-bg);
-  color: var(--theme-text-light);
-}
-
-.badge.completed {
-  border-color: rgba(16, 185, 129, 0.6);
-  color: #10b981;
-}
-
-.badge.deleted {
-  border-color: rgba(239, 68, 68, 0.6);
-  color: #ef4444;
-}
-
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  background: var(--theme-surface);
-  padding: 0.25rem 0.5rem;
-  border-radius: 8px;
-  border: 1px solid var(--theme-border);
-  font-size: 0.8rem;
-}
-
-.detail-footer {
-  display: flex;
-  gap: 0.75rem;
-  justify-content: flex-end;
-  padding-top: 1rem;
-  border-top: 2px solid var(--theme-border);
-  margin-top: 1rem;
-}
-
-.hand-drawn-btn.danger {
-  background: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.5);
-  color: #ef4444;
-}
 </style>
-

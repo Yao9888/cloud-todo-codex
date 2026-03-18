@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useTaskStore } from '../stores/task'
 import ConfirmDialog from './ConfirmDialog.vue'
+import ArchiveSnapshotModal from './ArchiveSnapshotModal.vue'
 import { archiveHardDelete, archiveRestore, listArchiveMonths, listArchivedTasks } from '../utils/archiveDb'
 
 const emit = defineEmits(['close'])
@@ -341,98 +342,14 @@ watch([tab, selectedYearMonth], async () => {
   </div>
 
   <Teleport to="body">
-    <div v-if="showDetail" class="detail-overlay" @click.self="closeRecordDetail">
-      <div class="detail-modal hand-drawn-card">
-        <div class="modal-header">
-          <h3 class="handwritten-title">🧾 快照详情</h3>
-          <button class="hand-drawn-btn icon-btn" @click="closeRecordDetail">✕</button>
-        </div>
-
-        <div v-if="selectedRecord" class="detail-body">
-          <div class="detail-row">
-            <div class="detail-label">标题</div>
-            <div class="detail-value">{{ selectedRecord.snapshot?.title || '(无标题)' }}</div>
-          </div>
-
-          <div v-if="selectedRecord.snapshot?.description" class="detail-row">
-            <div class="detail-label">备注</div>
-            <div class="detail-value">{{ selectedRecord.snapshot.description }}</div>
-          </div>
-
-          <div class="detail-grid">
-            <div class="detail-row">
-              <div class="detail-label">状态</div>
-              <div class="detail-value">
-                <span :class="['badge', selectedRecord.status === 'deleted' ? 'deleted' : 'completed']">
-                  {{ selectedRecord.status === 'deleted' ? '已删除' : '已完成' }}
-                </span>
-              </div>
-            </div>
-
-            <div class="detail-row">
-              <div class="detail-label">创建时间</div>
-              <div class="detail-value">{{ formatDateTime(selectedRecord.snapshot?.createdAt) }}</div>
-            </div>
-
-            <div v-if="selectedRecord.status === 'completed'" class="detail-row">
-              <div class="detail-label">完成时间</div>
-              <div class="detail-value">{{ formatDateTime(selectedRecord.snapshot?.completedAt || selectedRecord.archivedAt) }}</div>
-            </div>
-
-            <div v-else class="detail-row">
-              <div class="detail-label">删除时间</div>
-              <div class="detail-value">{{ formatDateTime(selectedRecord.snapshot?.deletedAt || selectedRecord.archivedAt) }}</div>
-            </div>
-
-            <div class="detail-row">
-              <div class="detail-label">原截止日期</div>
-              <div class="detail-value">{{ selectedRecord.snapshot?.dueDate ? formatDate(selectedRecord.snapshot.dueDate) : '无' }}</div>
-            </div>
-
-            <div class="detail-row">
-              <div class="detail-label">原优先级</div>
-              <div class="detail-value">{{ selectedRecord.snapshot?.priority || 'normal' }}</div>
-            </div>
-          </div>
-
-          <div v-if="selectedRecord.snapshot?.tags?.length" class="detail-row">
-            <div class="detail-label">原始标签</div>
-            <div class="detail-value tags">
-              <span v-for="t in selectedRecord.snapshot.tags" :key="t" class="tag">{{ t }}</span>
-            </div>
-          </div>
-
-          <div v-if="selectedRecord.snapshot?.subtasks?.length" class="detail-row">
-            <div class="detail-label">子任务</div>
-            <div class="detail-value">
-              <div v-for="st in selectedRecord.snapshot.subtasks" :key="st.id" class="subtask">
-                <span class="subtask-check">{{ st.completed ? '✓' : '○' }}</span>
-                <span :class="{ done: st.completed }">{{ st.title }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="detail-footer">
-          <button class="hand-drawn-btn" @click="closeRecordDetail">关闭</button>
-          <button
-            v-if="selectedRecord"
-            class="hand-drawn-btn primary"
-            @click="handleRestore(selectedRecord)"
-          >
-            {{ selectedRecord?.status === 'deleted' ? '恢复' : '重新开启' }}
-          </button>
-          <button
-            v-if="selectedRecord && selectedRecord.status === 'deleted' && tab === 'deleted'"
-            class="hand-drawn-btn danger"
-            @click="askHardDelete(selectedRecord)"
-            title="彻底删除（不可恢复）"
-          >
-            彻底删除
-          </button>
-        </div>
-      </div>
-    </div>
+    <ArchiveSnapshotModal
+      v-if="showDetail && selectedRecord"
+      :record="selectedRecord"
+      :show-hard-delete="selectedRecord.status === 'deleted' && tab === 'deleted'"
+      @close="closeRecordDetail"
+      @restore="handleRestore(selectedRecord)"
+      @hard-delete="askHardDelete(selectedRecord)"
+    />
   </Teleport>
 
   <ConfirmDialog
@@ -749,108 +666,6 @@ watch([tab, selectedYearMonth], async () => {
 
 .empty-state .hint {
   font-size: 0.875rem;
-}
-
-/* Detail modal */
-.detail-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.55);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2000;
-  padding: 1rem;
-  backdrop-filter: blur(4px);
-}
-
-.detail-modal {
-  width: 100%;
-  max-width: 720px;
-  max-height: 90vh;
-  overflow: auto;
-  animation: modalSlideIn 0.2s ease-out;
-}
-
-.detail-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.detail-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-}
-
-.detail-row {
-  display: flex;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  background: var(--theme-bg);
-  border: 1px solid var(--theme-border);
-  border-radius: 12px;
-}
-
-.detail-label {
-  width: 90px;
-  color: var(--theme-text-light);
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.detail-value {
-  flex: 1;
-  word-break: break-word;
-}
-
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.tag {
-  display: inline-flex;
-  align-items: center;
-  background: var(--theme-surface);
-  padding: 0.25rem 0.5rem;
-  border-radius: 8px;
-  border: 1px solid var(--theme-border);
-  font-size: 0.8rem;
-}
-
-.subtask {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0.25rem 0;
-}
-
-.subtask-check {
-  width: 18px;
-  text-align: center;
-  font-weight: 800;
-}
-
-.subtask .done {
-  text-decoration: line-through;
-  color: var(--theme-text-light);
-}
-
-.detail-footer {
-  display: flex;
-  gap: 0.75rem;
-  justify-content: flex-end;
-  padding-top: 1rem;
-  border-top: 2px solid var(--theme-border);
-  margin-top: 1rem;
-}
-
-.hand-drawn-btn.danger {
-  background: rgba(239, 68, 68, 0.12);
-  border-color: rgba(239, 68, 68, 0.5);
-  color: #ef4444;
 }
 
 @media (max-width: 820px) {

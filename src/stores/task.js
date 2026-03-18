@@ -13,6 +13,7 @@ const createTask = (title, dueDate = null) => ({
   priority: 'normal', // low, normal, high, urgent
   tags: [],
   subtasks: [],
+  subtaskMode: 'all', // all | sequential
   createdAt: new Date().toISOString(),
   completedAt: null,
   reminders: [],
@@ -28,6 +29,7 @@ export const useTaskStore = defineStore('tasks', () => {
   const filterPriority = ref('all') // all, low, normal, high, urgent
   const filterTag = ref('all')
   const searchQuery = ref('')
+  const searchGlobal = ref(false) // 仅在有搜索词时启用：跳过“只看今天”日期过滤
   const viewMode = ref('list') // list, calendar
   
   // 计算属性 - 所有标签
@@ -44,6 +46,7 @@ export const useTaskStore = defineStore('tasks', () => {
     // 获取今天的日期（本地时间）
     const today = new Date()
     const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+    const isGlobalSearch = searchGlobal.value && Boolean(searchQuery.value && searchQuery.value.trim())
     
     console.log('=== 筛选任务 ===')
     console.log('今天日期:', todayStr)
@@ -65,29 +68,32 @@ export const useTaskStore = defineStore('tasks', () => {
         const matchTitle = task.title.toLowerCase().includes(query)
         const matchDesc = task.description.toLowerCase().includes(query)
         const matchTag = task.tags.some(tag => tag.toLowerCase().includes(query))
-        if (!matchTitle && !matchDesc && !matchTag) return false
+        const matchSubtask = (task.subtasks || []).some(st => (st?.title || '').toLowerCase().includes(query))
+        if (!matchTitle && !matchDesc && !matchTag && !matchSubtask) return false
       }
       
       // 日期筛选逻辑：
-      // 1. 未完成任务：只显示今天及之前到期的，未来日期的不显示
-      if (!task.completed && task.dueDate && task.dueDate > todayStr) {
-        console.log(`过滤 [${task.title}]: 未来日期的未完成任务 (${task.dueDate})`)
-        return false
-      }
-      
-      // 2. 已完成任务：只要是今天完成的，都显示
-      //    昨天及之前完成的不显示
-      if (task.completed) {
-        if (!task.completedAt) {
-          console.log(`过滤 [${task.title}]: 已完成但没有完成时间`)
+      if (!isGlobalSearch) {
+        // 1. 未完成任务：只显示今天及之前到期的，未来日期的不显示
+        if (!task.completed && task.dueDate && task.dueDate > todayStr) {
+          console.log(`过滤 [${task.title}]: 未来日期的未完成任务 (${task.dueDate})`)
           return false
         }
-        const completedDate = task.completedAt.split('T')[0]
-        if (completedDate < todayStr) {
-          console.log(`过滤 [${task.title}]: 昨天或之前完成的 (${completedDate})`)
-          return false
+        
+        // 2. 已完成任务：只要是今天完成的，都显示
+        //    昨天及之前完成的不显示
+        if (task.completed) {
+          if (!task.completedAt) {
+            console.log(`过滤 [${task.title}]: 已完成但没有完成时间`)
+            return false
+          }
+          const completedDate = task.completedAt.split('T')[0]
+          if (completedDate < todayStr) {
+            console.log(`过滤 [${task.title}]: 昨天或之前完成的 (${completedDate})`)
+            return false
+          }
+          console.log(`保留 [${task.title}]: 今天完成的 (${completedDate})`)
         }
-        console.log(`保留 [${task.title}]: 今天完成的 (${completedDate})`)
       }
       
       return true
@@ -410,6 +416,7 @@ export const useTaskStore = defineStore('tasks', () => {
     filterPriority,
     filterTag,
     searchQuery,
+    searchGlobal,
     viewMode,
     filteredTasks,
     allTags,

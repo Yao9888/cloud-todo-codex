@@ -458,3 +458,73 @@ export async function listArchivedTasksByDueMonth({ yearMonth, status = null } =
   await txDone(tx)
   return items
 }
+
+export async function exportArchiveDump() {
+  const db = await openDb()
+  const tx = db.transaction([STORE_ARCHIVES, STORE_MONTHS], 'readonly')
+  const archivesStore = tx.objectStore(STORE_ARCHIVES)
+  const monthsStore = tx.objectStore(STORE_MONTHS)
+
+  const [archives, months] = await Promise.all([
+    new Promise((resolve, reject) => {
+      const req = archivesStore.getAll()
+      req.onsuccess = () => resolve(req.result || [])
+      req.onerror = () => reject(req.error)
+    }),
+    new Promise((resolve, reject) => {
+      const req = monthsStore.getAll()
+      req.onsuccess = () => resolve(req.result || [])
+      req.onerror = () => reject(req.error)
+    })
+  ])
+
+  await txDone(tx)
+  return { archives, months }
+}
+
+function buildMonthsFromArchives(archives) {
+  const byMonth = new Map()
+  for (const r of archives || []) {
+    const ym = r?.yearMonth
+    if (!ym) continue
+    const entry = byMonth.get(ym) || { yearMonth: ym, year: Number(String(ym).slice(0, 4)), month: Number(String(ym).slice(5, 7)), total: 0, completed: 0, deleted: 0, updatedAt: new Date().toISOString() }
+    entry.total += 1
+    if (r.status === 'completed') entry.completed += 1
+    if (r.status === 'deleted') entry.deleted += 1
+    entry.updatedAt = new Date().toISOString()
+    byMonth.set(ym, entry)
+  }
+  return Array.from(byMonth.values()).sort((a, b) => String(b.yearMonth).localeCompare(String(a.yearMonth)))
+}
+
+export async function clearArchiveData() {
+  const db = await openDb()
+  const tx = db.transaction([STORE_ARCHIVES, STORE_MONTHS], 'readwrite')
+  tx.objectStore(STORE_ARCHIVES).clear()
+  tx.objectStore(STORE_MONTHS).clear()
+  await txDone(tx)
+}
+
+export async function importArchiveDump(dump) {
+  const archives = Array.isArray(dump?.archives) ? dump.archives : []
+  const months = Array.isArray(dump?.months) && dump.months.length > 0 ? dump.months : buildMonthsFromArchives(archives)
+
+  const db = await openDb()
+  const tx = db.transaction([STORE_ARCHIVES, STORE_MONTHS], 'readwrite')
+  const archivesStore = tx.objectStore(STORE_ARCHIVES)
+  const monthsStore = tx.objectStore(STORE_MONTHS)
+
+  archivesStore.clear()
+  monthsStore.clear()
+
+  for (const r of archives) {
+    // eslint-disable-next-line no-await-in-loop
+    archivesStore.put(r)
+  }
+  for (const m of months) {
+    // eslint-disable-next-line no-await-in-loop
+    monthsStore.put(m)
+  }
+
+  await txDone(tx)
+}

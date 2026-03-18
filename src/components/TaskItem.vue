@@ -94,10 +94,18 @@ const isOverdue = computed(() => {
   return new Date(props.task.dueDate) < new Date(new Date().toDateString())
 })
 
+const subtaskDoneCount = computed(() => {
+  return props.task.subtasks.filter(st => st.completed).length
+})
+
 const subtaskProgress = computed(() => {
   if (props.task.subtasks.length === 0) return 0
-  const completed = props.task.subtasks.filter(st => st.completed).length
-  return Math.round((completed / props.task.subtasks.length) * 100)
+  return Math.round((subtaskDoneCount.value / props.task.subtasks.length) * 100)
+})
+
+const isSequential = computed(() => props.task.subtaskMode === 'sequential')
+const nextSubtask = computed(() => {
+  return props.task.subtasks.find(st => !st.completed) || null
 })
 
 // 方法
@@ -219,6 +227,11 @@ function formatDate(dateStr) {
           <!-- 子任务进度 -->
           <span v-if="task.subtasks.length > 0" class="subtask-progress">
             📝 {{ subtaskProgress }}%
+          </span>
+
+          <!-- 逐步模式：只提示下一步 -->
+          <span v-if="isSequential && task.subtasks.length > 0" class="next-subtask">
+            下一步：{{ nextSubtask ? nextSubtask.title : '全部完成' }} ({{ subtaskDoneCount }}/{{ task.subtasks.length }})
           </span>
         </div>
       </div>
@@ -490,6 +503,21 @@ function formatDate(dateStr) {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
+}
+
+.next-subtask {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-bg);
+  color: var(--theme-text-light);
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .priority-dropdown {

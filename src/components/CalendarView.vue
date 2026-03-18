@@ -1,15 +1,18 @@
 <script setup>
-import { onMounted, ref, computed, watch } from 'vue'
+import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useTaskStore } from '../stores/task'
 import { listArchiveMonths, listArchivedTasksByDueMonth } from '../utils/archiveDb'
 
-const emit = defineEmits(['edit'])
+const emit = defineEmits(['edit', 'add'])
 
 const taskStore = useTaskStore()
 
 // 当前显示的月份
 const currentMonth = ref(new Date())
-const openDayKey = ref(null)
+const openDayKey = ref(null) // pinned day flyout
+const hoverDayKey = ref(null)
+const flyoutPos = ref({ x: 0, y: 0 })
+let hideTimer = null
 
 // 计算属性
 const tasks = computed(() => taskStore.tasks)
@@ -17,8 +20,8 @@ const tasks = computed(() => taskStore.tasks)
 const archiveMonths = ref([])
 const archivedDueRecords = ref([]) // records for current month (completed+deleted)
 
-const yearValue = ref(new Date().getFullYear())
-const monthValue = ref(new Date().getMonth() + 1) // 1-12
+const showMonthPicker = ref(false)
+const pickerYear = ref(new Date().getFullYear())
 
 // 月份信息
 const year = computed(() => currentMonth.value.getFullYear())
@@ -116,16 +119,22 @@ function getTasksForDate(date) {
 function prevMonth() {
   currentMonth.value = new Date(year.value, month.value - 1, 1)
   openDayKey.value = null
+  hoverDayKey.value = null
+  showMonthPicker.value = false
 }
 
 function nextMonth() {
   currentMonth.value = new Date(year.value, month.value + 1, 1)
   openDayKey.value = null
+  hoverDayKey.value = null
+  showMonthPicker.value = false
 }
 
 function goToToday() {
   currentMonth.value = new Date()
   openDayKey.value = null
+  hoverDayKey.value = null
+  showMonthPicker.value = false
 }
 
 function selectDate(dayInfo) {
@@ -137,20 +146,99 @@ function selectDate(dayInfo) {
     }
   }
   openDayKey.value = null
+  hoverDayKey.value = null
+  showMonthPicker.value = false
 }
 
 function editTask(task) {
   emit('edit', task)
 }
 
-function toggleMore(dayInfo) {
+function addTaskForDay(dayInfo) {
   if (!dayInfo?.dateKey) return
-  openDayKey.value = openDayKey.value === dayInfo.dateKey ? null : dayInfo.dateKey
+  emit('add', dayInfo.dateKey)
 }
 
-function isOpen(dayInfo) {
-  return openDayKey.value && dayInfo?.dateKey === openDayKey.value
+function openPicker() {
+  pickerYear.value = year.value
+  showMonthPicker.value = true
 }
+
+function closePicker() {
+  showMonthPicker.value = false
+}
+
+function pickPrevYear() {
+  pickerYear.value -= 1
+}
+
+function pickNextYear() {
+  pickerYear.value += 1
+}
+
+function pickMonth(m) {
+  currentMonth.value = new Date(pickerYear.value, m - 1, 1)
+  showMonthPicker.value = false
+  openDayKey.value = null
+  hoverDayKey.value = null
+}
+
+function keepFlyout() {
+  if (hideTimer) {
+    clearTimeout(hideTimer)
+    hideTimer = null
+  }
+}
+
+function scheduleHideFlyout() {
+  if (openDayKey.value) return
+  hideTimer = setTimeout(() => {
+    hoverDayKey.value = null
+    hideTimer = null
+  }, 120)
+}
+
+function onDayEnter(dayInfo, e) {
+  if (!dayInfo?.dateKey) return
+  keepFlyout()
+  hoverDayKey.value = dayInfo.dateKey
+  flyoutPos.value = { x: e?.clientX || 0, y: e?.clientY || 0 }
+}
+
+function onDayMove(dayInfo, e) {
+  if (!dayInfo?.dateKey) return
+  if (hoverDayKey.value !== dayInfo.dateKey) hoverDayKey.value = dayInfo.dateKey
+  flyoutPos.value = { x: e?.clientX || 0, y: e?.clientY || 0 }
+}
+
+function onDayLeave() {
+  scheduleHideFlyout()
+}
+
+const activeFlyoutKey = computed(() => openDayKey.value || hoverDayKey.value || null)
+const flyoutItems = computed(() => {
+  const key = activeFlyoutKey.value
+  if (!key) return []
+  const day = calendarDays.value.find(d => d.dateKey === key)
+  return day?.tasks || []
+})
+
+const flyoutStyle = computed(() => {
+  const baseLeft = flyoutPos.value.x + 18
+  const baseTop = flyoutPos.value.y + 18
+
+  if (typeof window === 'undefined') {
+    return { left: `${baseLeft}px`, top: `${baseTop}px` }
+  }
+
+  const width = 380
+  const margin = 12
+  const maxLeft = Math.max(margin, window.innerWidth - width - margin)
+  const left = Math.min(baseLeft, maxLeft)
+  const top = Math.min(baseTop, window.innerHeight - margin - 120)
+
+  return { left: `${left}px`, top: `${top}px` }
+})
 
 function toYearMonth(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
@@ -189,7 +277,7 @@ function getItemColor(item) {
 const yearOptions = computed(() => {
   const set = new Set()
   const nowY = new Date().getFullYear()
-  for (let y = nowY - 5; y <= nowY + 1; y++) set.add(y)
+  for (let y = nowY - 5; y <= nowY + 2; y++) set.add(y)
 
   tasks.value.forEach(t => {
     const y = t?.dueDate ? Number(String(t.dueDate).slice(0, 4)) : null
@@ -203,28 +291,20 @@ const yearOptions = computed(() => {
   return Array.from(set).sort((a, b) => b - a)
 })
 
-const monthOptions = computed(() => Array.from({ length: 12 }, (_, i) => i + 1))
-
-function syncDropdownFromCurrent() {
-  yearValue.value = year.value
-  monthValue.value = month.value + 1
-}
-
-function applyDropdownToCurrent() {
-  currentMonth.value = new Date(yearValue.value, monthValue.value - 1, 1)
-  openDayKey.value = null
-}
-
 onMounted(async () => {
   archiveMonths.value = await listArchiveMonths()
-  syncDropdownFromCurrent()
   await loadArchiveForMonth(currentMonth.value)
 })
 
 watch(currentMonth, async () => {
-  syncDropdownFromCurrent()
   await loadArchiveForMonth(currentMonth.value)
   openDayKey.value = null
+  hoverDayKey.value = null
+  showMonthPicker.value = false
+})
+
+onUnmounted(() => {
+  if (hideTimer) clearTimeout(hideTimer)
 })
 </script>
 
@@ -237,12 +317,25 @@ watch(currentMonth, async () => {
       </button>
       
       <div class="calendar-title">
-        <select v-model.number="yearValue" class="hand-drawn-select ym-select" @change="applyDropdownToCurrent">
-          <option v-for="y in yearOptions" :key="y" :value="y">{{ y }} 年</option>
-        </select>
-        <select v-model.number="monthValue" class="hand-drawn-select ym-select" @change="applyDropdownToCurrent">
-          <option v-for="m in monthOptions" :key="m" :value="m">{{ m }} 月</option>
-        </select>
+        <button class="month-title handwritten-title" @click.stop="showMonthPicker ? closePicker() : openPicker()">
+          {{ monthName }}
+          <span class="caret">{{ showMonthPicker ? '▲' : '▼' }}</span>
+        </button>
+
+        <div v-if="showMonthPicker" class="month-picker hand-drawn-card" @click.stop>
+          <div class="picker-head">
+            <button class="hand-drawn-btn icon-btn" @click="pickPrevYear">◀</button>
+            <select v-model.number="pickerYear" class="hand-drawn-select year-select">
+              <option v-for="y in yearOptions" :key="y" :value="y">{{ y }} 年</option>
+            </select>
+            <button class="hand-drawn-btn icon-btn" @click="pickNextYear">▶</button>
+          </div>
+          <div class="picker-grid">
+            <button v-for="m in 12" :key="m" class="hand-drawn-btn month-btn" @click="pickMonth(m)">
+              {{ m }} 月
+            </button>
+          </div>
+        </div>
       </div>
       
       <div class="calendar-actions">
@@ -254,6 +347,8 @@ watch(currentMonth, async () => {
         </button>
       </div>
     </div>
+
+    <div v-if="showMonthPicker" class="picker-scrim" @click="closePicker"></div>
 
     <!-- 星期标题 -->
     <div class="calendar-weekdays">
@@ -278,71 +373,71 @@ watch(currentMonth, async () => {
           'has-tasks': dayInfo.tasks.length > 0
         }"
         @click="selectDate(dayInfo)"
+        @dblclick.stop="addTaskForDay(dayInfo)"
+        @mouseenter="onDayEnter(dayInfo, $event)"
+        @mousemove="onDayMove(dayInfo, $event)"
+        @mouseleave="onDayLeave"
       >
         <div class="day-number">
           {{ dayInfo.day }}
         </div>
-        
-        <!-- 任务列表（可点击编辑） -->
-        <div class="day-tasks">
-          <div 
+
+        <div v-if="dayInfo.tasks.length > 0" class="day-lines" :title="`共 ${dayInfo.tasks.length} 条`">
+          <div
             v-for="item in dayInfo.tasks.slice(0, 2)"
             :key="item.type === 'archived' ? item.record.id : item.task.id"
-            class="task-chip"
-            :style="{ borderColor: getItemColor(item) }"
-            :title="item.type === 'archived' ? (item.task?.title || '') : item.task.title"
+            class="line-item"
+            :class="{ archived: item.type === 'archived' }"
             @click.stop="item.type === 'active' ? editTask(item.task) : null"
           >
-            <span class="chip-dot" :style="{ backgroundColor: getItemColor(item) }"></span>
-            <span class="chip-title">
-              <span v-if="item.type === 'archived'" class="chip-flag" :class="item.record?.status">{{ item.record?.status === 'deleted' ? '删' : '档' }}</span>
-              {{ item.type === 'archived' ? (item.task?.title || '(无标题)') : item.task.title }}
+            <span class="line-dot" :style="{ backgroundColor: getItemColor(item) }"></span>
+            <span v-if="item.type === 'archived'" class="line-flag" :class="item.record?.status">
+              {{ item.record?.status === 'deleted' ? '删' : '档' }}
             </span>
+            <span class="line-text">{{ item.type === 'archived' ? (item.task?.title || '(无标题)') : item.task.title }}</span>
           </div>
-          
-          <button
-            v-if="dayInfo.tasks.length > 2"
-            class="more-tasks"
-            :class="{ open: isOpen(dayInfo) }"
-            @click.stop="toggleMore(dayInfo)"
-            :title="isOpen(dayInfo) ? '收起' : '展开更多任务'"
-          >
-            <span class="more-text">+{{ dayInfo.tasks.length - 2 }}</span>
-            <span class="more-arrow">{{ isOpen(dayInfo) ? '▲' : '▼' }}</span>
-          </button>
+
+          <div v-if="dayInfo.tasks.length > 2" class="line-more">
+            +{{ dayInfo.tasks.length - 2 }}
+          </div>
         </div>
 
-        <div v-if="isOpen(dayInfo)" class="day-popover" @click.stop>
-          <div class="popover-head">
-            <span class="popover-title">{{ dayInfo.dateKey }}</span>
-            <button class="hand-drawn-btn icon-btn popover-close" @click.stop="toggleMore(dayInfo)">✕</button>
-          </div>
-          <div class="popover-list">
-            <div
-              v-for="item in dayInfo.tasks"
-              :key="item.type === 'archived' ? item.record.id : item.task.id"
-              class="popover-item"
-              :class="{ archived: item.type === 'archived' }"
-              @click.stop="item.type === 'active' ? editTask(item.task) : null"
-              :title="item.type === 'active' ? '点击编辑' : '已归档（只读）'"
-            >
-              <span class="popover-dot" :style="{ backgroundColor: getItemColor(item) }"></span>
-              <span v-if="item.type === 'archived'" class="popover-flag" :class="item.record?.status">
-                {{ item.record?.status === 'deleted' ? '删' : '档' }}
-              </span>
-              <span class="popover-text">{{ item.type === 'archived' ? (item.task?.title || '(无标题)') : item.task.title }}</span>
-            </div>
-          </div>
-          <div class="popover-foot">
-            <span class="popover-hint">待办任务可点开编辑；归档为只读。</span>
-          </div>
-        </div>
-        
         <!-- 今日标记 -->
         <div v-if="dayInfo.isToday" class="today-badge">
           今天
         </div>
       </div>
+    </div>
+
+    <div
+      v-if="activeFlyoutKey"
+      class="day-flyout hand-drawn-card"
+      :style="flyoutStyle"
+      @mouseenter="keepFlyout"
+      @mouseleave="scheduleHideFlyout"
+    >
+      <div class="flyout-head">
+        <div class="flyout-title">{{ activeFlyoutKey }}</div>
+        <div class="flyout-actions">
+          <button class="hand-drawn-btn icon-btn" title="固定/取消固定" @click.stop="openDayKey = openDayKey ? null : activeFlyoutKey">📌</button>
+          <button class="hand-drawn-btn icon-btn" title="关闭" @click.stop="openDayKey = null; hoverDayKey = null">✕</button>
+        </div>
+      </div>
+      <div class="flyout-list">
+        <div
+          v-for="item in flyoutItems"
+          :key="item.type === 'archived' ? item.record.id : item.task.id"
+          class="flyout-item"
+          :class="{ archived: item.type === 'archived' }"
+          :title="item.type === 'active' ? '点击编辑' : '已归档（只读）'"
+          @click.stop="item.type === 'active' ? editTask(item.task) : null"
+        >
+          <span class="flyout-dot" :style="{ backgroundColor: getItemColor(item) }"></span>
+          <span v-if="item.type === 'archived'" class="flyout-flag" :class="item.record?.status">{{ item.record?.status === 'deleted' ? '删' : '档' }}</span>
+          <span class="flyout-text">{{ item.type === 'archived' ? (item.task?.title || '(无标题)') : item.task.title }}</span>
+        </div>
+      </div>
+      <div class="flyout-foot">提示：双击对应日期格子可添加任务。悬停实时刷新；点击📌可固定。</div>
     </div>
 
     <!-- 图例 -->
@@ -385,15 +480,71 @@ watch(currentMonth, async () => {
 }
 
 .calendar-title {
+  position: relative;
   display: flex;
-  gap: 0.5rem;
   align-items: center;
   justify-content: center;
   min-width: 240px;
 }
 
-.ym-select {
-  min-width: 120px;
+.month-title {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.month-title:hover {
+  color: var(--theme-primary-dark);
+}
+
+.caret {
+  font-size: 0.9rem;
+  color: var(--theme-text-light);
+}
+
+.picker-scrim {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  z-index: 40;
+}
+
+.month-picker {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  width: 320px;
+  padding: 0.75rem;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--theme-border);
+  margin-bottom: 0.5rem;
+}
+
+.year-select {
+  min-width: 140px;
+}
+
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+}
+
+.month-btn {
+  padding: 0.5rem 0.25rem;
 }
 
 .calendar-actions {
@@ -434,6 +585,7 @@ watch(currentMonth, async () => {
   transition: all 0.2s;
   position: relative;
   background: var(--theme-surface);
+  overflow: hidden;
 }
 
 .calendar-day:not(.current-month) {
@@ -461,47 +613,44 @@ watch(currentMonth, async () => {
   margin-bottom: 0.25rem;
 }
 
-.day-tasks {
+.day-lines {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  margin-top: 0.25rem;
+  min-height: 0;
 }
 
-.task-chip {
+.line-item {
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
   padding: 3px 6px;
-  border-radius: 8px;
+  border-radius: 10px;
   border: 1px solid var(--theme-border);
   background: rgba(255, 255, 255, 0.55);
   cursor: pointer;
-  transition: transform 0.12s ease, background 0.12s ease;
+  transition: background 0.12s ease, transform 0.12s ease;
 }
 
-.task-chip:hover {
+.line-item.archived {
+  cursor: default;
+}
+
+.line-item:hover {
   background: var(--theme-bg);
   transform: translateY(-1px);
 }
 
-.chip-dot {
+.line-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
 }
 
-.chip-title {
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--theme-text);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.chip-flag {
+.line-flag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -509,134 +658,114 @@ watch(currentMonth, async () => {
   height: 18px;
   border-radius: 6px;
   font-size: 0.7rem;
-  font-weight: 800;
-  margin-right: 6px;
+  font-weight: 900;
   border: 1px solid var(--theme-border);
   background: var(--theme-bg);
   color: var(--theme-text-light);
+  flex-shrink: 0;
 }
 
-.chip-flag.completed {
+.line-flag.completed {
   border-color: rgba(16, 185, 129, 0.6);
   color: #10b981;
 }
 
-.chip-flag.deleted {
+.line-flag.deleted {
   border-color: rgba(239, 68, 68, 0.6);
   color: #ef4444;
 }
 
-.more-tasks {
-  display: inline-flex;
+.line-text {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--theme-text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.line-more {
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   width: 100%;
   font-size: 0.75rem;
+  font-weight: 800;
   color: var(--theme-text-light);
-  text-align: center;
-  font-weight: 700;
-  background: transparent;
   border: 1px dashed var(--theme-border);
   border-radius: 10px;
   padding: 2px 6px;
-  cursor: pointer;
-  transition: all 0.12s ease;
+  background: transparent;
 }
 
-.more-tasks:hover {
-  border-color: var(--theme-primary);
-  color: var(--theme-text);
-  background: var(--theme-bg);
-}
 
-.more-tasks.open {
-  border-style: solid;
-  border-color: var(--theme-primary-dark);
-  color: var(--theme-text);
-}
-
-.more-arrow {
-  font-size: 0.7rem;
-}
-
-.day-popover {
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  top: 30px;
-  bottom: 6px;
-  background: var(--theme-surface);
-  border: 2px solid var(--theme-text);
-  border-radius: 12px;
-  box-shadow: 4px 4px 0 var(--theme-shadow);
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
+.day-flyout {
+  position: fixed;
+  z-index: 3000;
+  width: 380px;
+  max-width: calc(100vw - 24px);
+  max-height: 60vh;
   overflow: hidden;
+  padding: 0.75rem;
+  border: 2px solid var(--theme-text);
+  box-shadow: 4px 4px 0 var(--theme-shadow);
+  background: var(--theme-surface);
 }
 
-.popover-head {
+.flyout-head {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 0.5rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.5rem;
   border-bottom: 1px solid var(--theme-border);
-  background: var(--theme-bg);
+  margin-bottom: 0.5rem;
 }
 
-.popover-title {
-  font-weight: 800;
-  font-size: 0.8rem;
+.flyout-title {
+  font-weight: 900;
   color: var(--theme-text);
+  font-size: 0.95rem;
 }
 
-.popover-close {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  font-size: 1rem;
+.flyout-actions {
+  display: flex;
+  gap: 0.25rem;
 }
 
-.popover-list {
-  padding: 0.5rem;
+.flyout-list {
   overflow: auto;
+  max-height: 46vh;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
+  padding-right: 0.25rem;
 }
 
-.popover-item {
+.flyout-item {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
-  padding: 0.35rem 0.5rem;
-  border-radius: 10px;
+  padding: 0.5rem 0.6rem;
+  border-radius: 12px;
   border: 1px solid var(--theme-border);
-  background: rgba(255, 255, 255, 0.6);
-  cursor: pointer;
-  transition: transform 0.12s ease, background 0.12s ease;
-}
-
-.popover-item.archived {
-  cursor: default;
-  opacity: 0.95;
-}
-
-.popover-item:hover {
-  transform: translateY(-1px);
   background: var(--theme-bg);
+  cursor: pointer;
 }
 
-.popover-dot {
-  width: 8px;
-  height: 8px;
+.flyout-item.archived {
+  cursor: default;
+}
+
+.flyout-dot {
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
+  margin-top: 0.25rem;
   flex-shrink: 0;
 }
 
-.popover-flag {
+.flyout-flag {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -644,41 +773,41 @@ watch(currentMonth, async () => {
   height: 18px;
   border-radius: 6px;
   font-size: 0.7rem;
-  font-weight: 800;
+  font-weight: 900;
   border: 1px solid var(--theme-border);
-  background: var(--theme-bg);
+  background: var(--theme-surface);
   color: var(--theme-text-light);
   flex-shrink: 0;
+  margin-top: 0.1rem;
 }
 
-.popover-flag.completed {
+.flyout-flag.completed {
   border-color: rgba(16, 185, 129, 0.6);
   color: #10b981;
 }
 
-.popover-flag.deleted {
+.flyout-flag.deleted {
   border-color: rgba(239, 68, 68, 0.6);
   color: #ef4444;
 }
 
-.popover-text {
-  font-size: 0.8rem;
+.flyout-text {
   font-weight: 700;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  color: var(--theme-text);
+  font-size: 0.9rem;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.popover-foot {
-  padding: 0.4rem 0.5rem;
+.flyout-foot {
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
   border-top: 1px solid var(--theme-border);
-  background: var(--theme-bg);
+  color: var(--theme-text-light);
+  font-size: 0.8rem;
 }
 
-.popover-hint {
-  font-size: 0.72rem;
-  color: var(--theme-text-light);
-}
 .today-badge {
   position: absolute;
   top: 0.25rem;
@@ -744,20 +873,13 @@ watch(currentMonth, async () => {
     font-size: 0.75rem;
   }
   
-  .task-chip {
-    padding: 2px 4px;
-  }
-  
   .calendar-legend {
     flex-wrap: wrap;
     gap: 1rem;
   }
 
-  .day-popover {
-    left: 4px;
-    right: 4px;
-    top: 26px;
-    bottom: 4px;
+  .month-picker {
+    width: min(320px, calc(100vw - 24px));
   }
 }
 
